@@ -1,0 +1,74 @@
+---
+# ZAP Automation Framework - aktiver Scan gegen das Lab (Modul 04).
+# Lauf: zap.sh -cmd -autorun /zap/wrk/active-scan.yaml
+# Nur gegen das eigene Lab ausfuehren - der aktive Scanner ist intrusiv.
+
+env:
+  contexts:
+    - name: juice-shop
+      urls:
+        - "http://juice-shop:3000"
+      includePaths:
+        - "http://juice-shop:3000.*"
+  parameters:
+    failOnError: false
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+
+  # Oberflaeche kartieren, damit der aktive Scanner Angriffspunkte kennt.
+  - type: spider
+    parameters:
+      context: juice-shop
+      url: "http://juice-shop:3000"
+      maxDuration: 3
+      maxDepth: 5
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  # Juice Shop ist eine Angular-SPA: der klassische Spider findet die per
+  # JavaScript aufgerufenen REST-Endpunkte NICHT, also haette der aktive
+  # Scanner keine injizierbaren Parameter. Wir seeden die bekannten
+  # SQLi-Kandidaten direkt in den Sites-Tree (ohne AJAX-Spider/Firefox).
+  - type: requestor
+    requests:
+      - url: "http://juice-shop:3000/rest/products/search?q=apple"
+        name: "Produktsuche - SQLi-Kandidat (GET-Parameter q)"
+        method: GET
+      - url: "http://juice-shop:3000/rest/user/login"
+        name: "Login - SQLi-Kandidat (JSON-Feld email)"
+        method: POST
+        headers:
+          - "Content-Type:application/json"
+        data: '{"email":"test@juice.sh","password":"x"}'
+
+  # Der eigentliche aktive Scan - provoziert u. a. Injection-Luecken.
+  # policyDefinition statt fertiger Policy: die DOM-XSS-Regel (40026) startet
+  # einen headless-Firefox im Container; Firefox + JVM sprengen das mem_limit
+  # (OOM, exit 137). Fuer unser Ziel (SQL-Injection) nicht noetig -> threshold Off.
+  # SQL-Injection-Regeln (40018/40019/40020/40021/40022/90018) bleiben aktiv.
+  - type: activeScan
+    parameters:
+      context: juice-shop
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 15
+    policyDefinition:
+      defaultStrength: Medium
+      defaultThreshold: Medium
+      rules:
+        - id: 40026
+          name: "Cross Site Scripting (DOM Based) - startet Firefox"
+          threshold: "Off"
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: active-scan-report
+      reportTitle: "Modul 04 - Aktiver Scan (Lab)"

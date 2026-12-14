@@ -1,0 +1,6 @@
+# zap reports
+/zap/*.html
+/zap/zap.yaml
+
+# sqlmap output files
+/sqlmap/out

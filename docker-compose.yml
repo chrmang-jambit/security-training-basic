@@ -1,0 +1,52 @@
+services:
+  juice-shop:
+    image: bkimminich/juice-shop
+    networks:
+      - app
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+jobs:
+  zap-baseline:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    networks:
+      - app
+    volumes:
+      - ./zap:/zap/wrk:rw
+    command: >
+      zap-baseline.py
+      -t http://juice-shop:3000
+      -r baseline-report.html
+    depends_on:
+      - juice-shop
+    triggers:
+      manual: true
+
+  zap-active:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    networks:
+      - app
+    volumes:
+      - ./zap:/zap/wrk:rw
+    command: >
+      zap.sh -Xmx512m -cmd -autorun /zap/wrk/active-scan.yaml
+    mem_limit: 1g
+    depends_on:
+      - juice-shop
+    triggers:
+      manual: true
+
+  sqlmap:
+    build: ./sqlmap
+    networks:
+      - app
+    volumes:
+      - ./sqlmap/out:/root/.local/share/sqlmap/output/juice-shop:rw
+    depends_on:
+      - juice-shop
+    triggers:
+      manual: true
+
+networks:
+  app:
