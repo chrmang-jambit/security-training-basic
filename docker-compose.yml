@@ -7,7 +7,6 @@ services:
       - "127.0.0.1:3000:3000"
     restart: unless-stopped
 
-jobs:
   zap-baseline:
     image: ghcr.io/zaproxy/zaproxy:stable
     networks:
@@ -20,8 +19,6 @@ jobs:
       -r baseline-report.html
     depends_on:
       - juice-shop
-    triggers:
-      manual: true
 
   zap-active:
     image: ghcr.io/zaproxy/zaproxy:stable
@@ -34,8 +31,6 @@ jobs:
     mem_limit: 1g
     depends_on:
       - juice-shop
-    triggers:
-      manual: true
 
   sqlmap:
     build: ./sqlmap
@@ -45,8 +40,6 @@ jobs:
       - ./sqlmap/out:/root/.local/share/sqlmap/output/juice-shop:rw
     depends_on:
       - juice-shop
-    triggers:
-      manual: true
 
 networks:
   app:
